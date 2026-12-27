@@ -1,7 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import { answeredMessage, avatarHue, channelLogo, firstMessages, focusDm, foldThread, initials, isSlackDm, mailReplyFields, previewText, readable, type ShownMessage } from "./inbox-rules.ts";
 
 test("channelLogo: brand logos, mail by connector or address", () => {
@@ -78,25 +76,10 @@ test("a mail reply sends the id of the message To came from, and stays with it w
   assert.equal(answeredMessage([ann, bob])?.id, "b", "no message named: the newest from someone else");
 });
 
-test("a forward sent before its mail has loaded names no files, so all of them go along", () => {
-  const src = readFileSync(new URL("./InboxPage.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  const start = src.indexOf("(at?: number) => {", src.indexOf("const sendIt = useCallback("));
-  const code = src.slice(start, src.indexOf("\n  }, [", start) + 4);
-  const forward = (files?: number[]) => {
-    const sent: { files?: number[] }[] = [];
-    const nop = () => {};
-    const t = { id: "t", ext: "t", subject: "Contract", messages: [{ id: "a", from: "Ann", at: 1, text: "Attached", files: ["contract.pdf", "terms.pdf"] }] };
-    const scope = {
-      t, full: t, mail: null, compose: { mode: "forward", to: "bob@example.com", files }, source: { channel: "email" }, draft: "", fwdText: "", remind: null, broadcast: false,
-      threadOrder, isSlackDm, answeredMessage, mailReplyFields, quote: String, who: String, tr: String, flash: nop, setFwdText: nop, setCompose: nop, setBroadcast: nop, setRemind: nop,
-      sendTimed: async (s: { body: { files?: number[] } }) => void sent.push(s.body),
-    };
-    new Function(...Object.keys(scope), stripTypeScriptTypes(`const send = ${code}`) + "; send();")(...Object.values(scope));
-    return sent[0].files;
-  };
-  assert.equal(forward(), undefined);
-  assert.deepEqual(forward([1]), [1], "the person left the first one out");
-  assert.deepEqual(forward([]), [], "the person left all of them out");
+test("a forward names its files only when the person changed them: no list keeps all", () => {
+  const ann = { id: "a", from: "Ann", at: 1, text: "Attached" };
+  assert.deepEqual(mailReplyFields({ mode: "forward" }, ann), { mode: "forward", msg: "a" });
+  assert.deepEqual(mailReplyFields({ mode: "forward", files: [1] }, ann), { mode: "forward", msg: "a", files: [1] });
 });
 
 test("previewText: one line, Slack's emoji names as emoji, never half a name at the end", () => {
